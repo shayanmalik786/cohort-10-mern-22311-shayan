@@ -6,6 +6,8 @@ A full-stack notes application for notes, checklists and to-dos. *Khayal* means 
 
 - Sign up and log in with JWT, passwords hashed with bcrypt
 - Rich text notes with checklists, highlights, colours and categories, saved automatically
+- Save and Cancel in the editor: Cancel puts the note back to how it was when it was opened
+- Changes that could not be saved are kept in the browser and offered again later
 - Live updates: a change in one window appears in every other open window, with Socket.IO
 - Dashboard with a to-do list, a chart of the week, filters, search and pages
 - Board view: drag notes around like stickies, and they stay where they were dropped

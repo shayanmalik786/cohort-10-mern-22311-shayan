@@ -21,7 +21,9 @@ export default function useBoardDrag({ onMove, onDrop }) {
       position: null,
     };
     wasDragged.current = false;
-    note.setPointerCapture(event.pointerId); // keeps following a mouse that moves too fast
+    // Keeps following a mouse that moves too fast. The target gets the click afterwards,
+    // so buttons on the note still work.
+    event.target.setPointerCapture(event.pointerId);
   };
 
   const handleMove = (event) => {

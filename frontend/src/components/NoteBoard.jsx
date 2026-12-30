@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { Pin } from 'lucide-react';
+import { Pin, Trash2 } from 'lucide-react';
 import useBoardDrag from '../hooks/useBoardDrag';
 import useWindowEvent from '../hooks/useWindowEvent';
 import { htmlToText } from '../utils/noteText';
@@ -20,8 +20,8 @@ function startPosition(index, isNarrow) {
 const tiltOf = (note) => (note.id % 7) - 3;
 
 // The same notes as in the grid, as stickies that can be moved around.
-// "onPlace" saves the new position.
-export default function NoteBoard({ notes, onPlace }) {
+// "onPlace" saves the new position, and "onTrash" moves a note to the trash.
+export default function NoteBoard({ notes, onPlace, onTrash }) {
   const navigate = useNavigate();
   const [dragged, setDragged] = useState(null); // { id, x, y } while a note is moving
   const [topId, setTopId] = useState(null); // the last note that was moved lies on top
@@ -59,22 +59,35 @@ export default function NoteBoard({ notes, onPlace }) {
         const { x, y } = placeOf(note, index);
         const isDragged = dragged?.id === note.id;
         return (
-          <motion.button
+          <motion.div
             key={note.id}
-            type="button"
             className={`sticky color-${note.color} ${isDragged ? 'dragged' : ''}`}
             style={{ '--x': `${x}%`, '--y': `${y}%`, zIndex: note.id === topId ? 2 : 1 }}
             initial={{ scale: 0 }}
             animate={{ scale: isDragged ? 1.08 : 1, rotate: isDragged ? 0 : tiltOf(note) }}
             transition={{ type: 'spring', stiffness: 380, damping: 24 }}
             whileHover={{ scale: 1.05 }}
-            onClick={() => navigate(`/notes/${note.id}`)}
             {...dragProps(note.id)}
           >
             {note.is_pinned && <Pin className="sticky-pin" />}
-            <strong>{note.title}</strong>
-            <span>{previews.get(note.id)}</span>
-          </motion.button>
+            <button
+              type="button"
+              className="sticky-open"
+              onClick={() => navigate(`/notes/${note.id}`)}
+            >
+              <strong>{note.title}</strong>
+              <span>{previews.get(note.id)}</span>
+            </button>
+            <button
+              type="button"
+              className="sticky-trash"
+              title="Move to trash"
+              aria-label={`Move ${note.title} to trash`}
+              onClick={() => onTrash(note)}
+            >
+              <Trash2 />
+            </button>
+          </motion.div>
         );
       })}
     </div>

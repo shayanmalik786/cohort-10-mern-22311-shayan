@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import useAutosave from '../hooks/useAutosave';
 import usePageTitle from '../hooks/usePageTitle';
 import useWindowEvent from '../hooks/useWindowEvent';
 import { getToken, notesApi } from '../utils/api';
 import { COLORS } from '../utils/colors';
+import { forgetDraft, keepDraft, readDraft } from '../utils/drafts';
 import { announce } from '../utils/live';
 import { countWords, downloadNote } from '../utils/noteText';
 import ConfirmDialog from './ConfirmDialog';
@@ -21,12 +23,26 @@ const toDraft = ({ title, content, color, category }) => ({
   category,
 });
 
+const toBody = (draft) => ({ ...draft, title: draft.title.trim() || 'Untitled' });
+
+// Changes to this note that could not be saved the last time
+function findKeptDraft(userId, note) {
+  const kept = readDraft(userId, note.id);
+  return JSON.stringify(kept) === JSON.stringify(toDraft(note)) ? null : kept;
+}
+
 export default function NoteEditor({ note, categories }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = user.id;
   const [draft, setDraft] = useState(() => toDraft(note));
-  const [isLeaving, setIsLeaving] = useState(false);
+  const [keptDraft, setKeptDraft] = useState(() => findKeptDraft(userId, note));
+  const [dialog, setDialog] = useState(''); // empty, leave or cancel
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
   const noteId = useRef(note.id); // empty until a new note is saved for the first time
   const serverCopy = useRef(JSON.stringify(toDraft(note)));
+  const original = useRef(toDraft(note)); // what "Cancel" goes back to
   const loginToken = useRef(getToken()); // the login that opened this note
   const version = useRef(0); // goes up with every save and every load
   const isOpen = useRef(true);
@@ -49,11 +65,11 @@ export default function NoteEditor({ note, categories }) {
     else titleRef.current.focus();
   }, [note]);
 
-  const save = useCallback(async (current) => {
+  const store = useCallback(async (current) => {
     // Another tab may have switched accounts. This note must not end up in that account.
     if (getToken() !== loginToken.current) throw new Error('The login has changed');
     version.current += 1;
-    const body = { ...current, title: current.title.trim() || 'Untitled' };
+    const body = toBody(current);
     const { note: stored } = noteId.current
       ? await notesApi.update(noteId.current, body)
       : await notesApi.create(body);
@@ -69,7 +85,27 @@ export default function NoteEditor({ note, categories }) {
     }
   }, []);
 
-  const { status, flush, isDirty, accept } = useAutosave(draft, save);
+  // Keeps a copy in the browser when saving fails, because the user may leave the page
+  const save = useCallback(
+    async (current) => {
+      const id = noteId.current;
+      try {
+        await store(current);
+        forgetDraft(userId, id);
+      } catch (err) {
+        keepDraft(userId, id, current);
+        throw err;
+      }
+    },
+    [store, userId]
+  );
+
+  const { status, flush, isDirty, accept, stop, resume } = useAutosave(draft, save);
+
+  const show = useCallback((next) => {
+    setDraft(next);
+    editorRef.current.commands.setContent(next.content, { emitUpdate: false });
+  }, []);
 
   // The note was changed in another window. Show that version, unless there are
   // changes here that are not saved yet.
@@ -86,22 +122,61 @@ export default function NoteEditor({ note, categories }) {
       if (isOld || isDirty() || copy === serverCopy.current) return;
 
       serverCopy.current = copy;
+      original.current = next;
       accept(next);
-      setDraft(next);
-      editorRef.current.commands.setContent(next.content, { emitUpdate: false });
+      show(next);
     } catch {
       // If there is a real problem, the next save shows it
     }
-  }, [isDirty, accept]);
+  }, [isDirty, accept, show]);
   useWindowEvent('notes:changed', followOtherWindow);
 
   const change = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
 
   const goBack = () => navigate('/notes');
 
-  const handleBack = async () => {
+  // For "Save" and for the arrow
+  const saveAndLeave = async () => {
     if (await flush()) goBack();
-    else setIsLeaving(true);
+    else setDialog('leave');
+  };
+
+  const handleCancel = () => {
+    const isChanged = JSON.stringify(draft) !== JSON.stringify(original.current);
+    // A new note that was saved automatically has to go as well
+    const isCreated = !note.id && noteId.current;
+    if (isChanged || isCreated) setDialog('cancel');
+    else saveAndLeave();
+  };
+
+  // Changes are saved while typing, so "Cancel" has to undo them on the server too
+  const discardChanges = async () => {
+    setCancelling(true);
+    setCancelError('');
+    await stop();
+    try {
+      if (!note.id && noteId.current) {
+        await notesApi.moveToTrash(noteId.current);
+      } else if (serverCopy.current !== JSON.stringify(original.current)) {
+        await notesApi.update(noteId.current, toBody(original.current));
+      }
+      forgetDraft(userId, noteId.current);
+      goBack();
+    } catch (err) {
+      resume();
+      setCancelError(err.message);
+      setCancelling(false);
+    }
+  };
+
+  const closeDialog = () => {
+    setDialog('');
+    setCancelError('');
+  };
+
+  const restoreDraft = () => {
+    show(keptDraft); // this is a change, so it is saved like any other
+    setKeptDraft(null);
   };
 
   // Enter in the title jumps into the text
@@ -118,7 +193,7 @@ export default function NoteEditor({ note, categories }) {
           type="button"
           className="icon-button"
           aria-label="Back to notes"
-          onClick={handleBack}
+          onClick={saveAndLeave}
         >
           <ArrowLeft />
         </button>
@@ -147,6 +222,12 @@ export default function NoteEditor({ note, categories }) {
           onClick={() => downloadNote(title, draft.content)}
         >
           <Download />
+        </button>
+        <button type="button" className="button light" onClick={handleCancel}>
+          Cancel
+        </button>
+        <button type="button" className="button dark" onClick={saveAndLeave}>
+          Save
         </button>
       </header>
 
@@ -203,14 +284,40 @@ export default function NoteEditor({ note, categories }) {
         />
       </div>
 
-      {isLeaving && (
+      {keptDraft && (
+        <ConfirmDialog
+          title="Restore unsaved changes?"
+          message="Your last changes to this note could not be saved. Restore them, or go on with the saved note."
+          confirmLabel="Restore"
+          cancelLabel="Not now"
+          onConfirm={restoreDraft}
+          onCancel={() => setKeptDraft(null)}
+        />
+      )}
+      {dialog === 'cancel' && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          message={
+            note.id
+              ? 'The note goes back to how it was when you opened it.'
+              : 'This new note will not be kept.'
+          }
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          busy={cancelling}
+          error={cancelError}
+          onConfirm={discardChanges}
+          onCancel={closeDialog}
+        />
+      )}
+      {dialog === 'leave' && (
         <ConfirmDialog
           title="Leave without saving?"
-          message="Your last changes could not be saved."
+          message="Your last changes could not be saved. This browser keeps them, and offers them when you open the note again."
           confirmLabel="Leave"
           cancelLabel="Stay"
           onConfirm={goBack}
-          onCancel={() => setIsLeaving(false)}
+          onCancel={closeDialog}
         />
       )}
     </main>

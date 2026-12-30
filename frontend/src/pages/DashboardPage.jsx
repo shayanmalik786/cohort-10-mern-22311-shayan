@@ -189,7 +189,11 @@ export default function DashboardPage() {
 
       <NoteGrid
         data={data}
-        board={layout === 'board' && <NoteBoard notes={notes} onPlace={handlePlace} />}
+        board={
+          layout === 'board' && (
+            <NoteBoard notes={notes} onPlace={handlePlace} onTrash={handleTrash} />
+          )
+        }
         renderNote={(note) => (
           <NoteCard key={note.id} note={note}>
             <button

@@ -9,6 +9,7 @@ export default function useAutosave(draft, save) {
   const latest = useRef(draft);
   const saved = useRef(draft);
   const queue = useRef(Promise.resolve(true));
+  const isStopped = useRef(false);
 
   const isDirty = useCallback(() => latest.current !== saved.current, []);
 
@@ -16,11 +17,11 @@ export default function useAutosave(draft, save) {
   // The answer is true when everything is saved.
   const flush = useCallback(() => {
     queue.current = queue.current.then(async () => {
-      if (!isDirty()) return true;
+      if (!isDirty() || isStopped.current) return true;
       setStatus('saving');
       try {
         // The user may type while a save is running, so go on until nothing is left
-        while (isDirty()) {
+        while (isDirty() && !isStopped.current) {
           const current = latest.current;
           await save(current);
           saved.current = current;
@@ -65,5 +66,15 @@ export default function useAutosave(draft, save) {
     saved.current = current;
   }, []);
 
-  return { status, flush, isDirty, accept };
+  // For "Cancel": saves nothing more, and waits for a save that is already running
+  const stop = useCallback(() => {
+    isStopped.current = true;
+    return queue.current;
+  }, []);
+
+  const resume = useCallback(() => {
+    isStopped.current = false;
+  }, []);
+
+  return { status, flush, isDirty, accept, stop, resume };
 }

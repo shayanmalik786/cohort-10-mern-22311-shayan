@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { notesApi, todosApi } from '../utils/api';
-import { dragBy, mockBoardSize, mockServer, note, openLoggedIn, pageOf } from './helpers';
+import { dragBy, mockBoardSize, mockServer, note, openLoggedIn, pageOf, placeOf } from './helpers';
 
 mockServer();
 
@@ -78,13 +78,13 @@ describe('notes', () => {
     notesApi.list.mockResolvedValue(pageOf([{ ...note, board_x: 10, board_y: 10 }]));
     jest.spyOn(notesApi, 'setPosition').mockRejectedValue(new Error('Internal server error'));
     openLoggedIn();
-    const sticky = await screen.findByRole('button', { name: /Shopping/ });
+    const sticky = await screen.findByRole('button', { name: /^Shopping/ });
 
     dragBy(sticky, 500, 125);
 
-    expect(sticky.style.getPropertyValue('--x')).toBe('50%');
+    expect(placeOf(sticky).x).toBe('50%');
     expect(await screen.findByText('Internal server error')).toBeInTheDocument();
-    expect(sticky.style.getPropertyValue('--x')).toBe('10%');
+    expect(placeOf(sticky).x).toBe('10%');
   });
 
   test('offer a retry when the numbers of the week do not load', async () => {

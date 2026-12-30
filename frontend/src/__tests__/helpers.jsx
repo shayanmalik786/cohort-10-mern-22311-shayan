@@ -76,3 +76,9 @@ export function dragBy(element, x, y) {
   send('pointermove', x, y);
   send('pointerup', x, y);
 }
+
+// The place of a sticky on the board, found from any button on it
+export function placeOf(button) {
+  const { style } = button.closest('.sticky');
+  return { x: style.getPropertyValue('--x'), y: style.getPropertyValue('--y') };
+}

@@ -1,8 +1,9 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { receive } from 'socket.io-client';
-import { notesApi, saveToken } from '../utils/api';
-import { mockServer, note, openLoggedIn } from './helpers';
+import { authApi, clearToken, notesApi, saveToken, TOKEN_KEY } from '../utils/api';
+import { readDraft } from '../utils/drafts';
+import { mockServer, note, openApp, openLoggedIn, user } from './helpers';
 
 mockServer();
 
@@ -107,6 +108,154 @@ describe('saving', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Leave' }));
     expect(await screen.findByLabelText('Search your notes')).toBeInTheDocument();
+  });
+});
+
+describe('the Save button', () => {
+  test('saves the note and returns to the dashboard', async () => {
+    const update = jest.spyOn(notesApi, 'update').mockResolvedValue({ note });
+    openLoggedIn('/notes/7');
+    await userEvent.type(await screen.findByLabelText('Title'), ' list');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByLabelText('Search your notes')).toBeInTheDocument();
+    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ title: 'Shopping list' }));
+  });
+});
+
+describe('the Cancel button', () => {
+  const cancel = () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  const discard = async () => {
+    await cancel();
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  };
+
+  test('returns at once when nothing was changed', async () => {
+    const update = jest.spyOn(notesApi, 'update');
+    openLoggedIn('/notes/7');
+    await screen.findByDisplayValue('Shopping');
+
+    await cancel();
+
+    expect(await screen.findByLabelText('Search your notes')).toBeInTheDocument();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test('drops changes that are not saved yet, also without a connection', async () => {
+    const update = jest.spyOn(notesApi, 'update').mockRejectedValue(new Error('down'));
+    openLoggedIn('/notes/7');
+    await userEvent.type(await screen.findByLabelText('Title'), '!');
+
+    await discard();
+
+    expect(await screen.findByLabelText('Search your notes')).toBeInTheDocument();
+    expect(update).not.toHaveBeenCalled();
+    expect(readDraft(user.id, 7)).toBeNull();
+  });
+
+  test('puts back the old text when the changes were already saved', async () => {
+    const update = jest
+      .spyOn(notesApi, 'update')
+      .mockImplementation(async (id, body) => ({ note: { ...note, ...body } }));
+    openLoggedIn('/notes/7');
+    await userEvent.type(await screen.findByLabelText('Title'), '!');
+    await screen.findByText('Saved', {}, { timeout: 2000 });
+
+    await discard();
+
+    expect(await screen.findByLabelText('Search your notes')).toBeInTheDocument();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenLastCalledWith(7, expect.objectContaining({ title: 'Shopping' }));
+  });
+
+  test('removes a new note that was saved automatically', async () => {
+    jest.spyOn(notesApi, 'create').mockResolvedValue({ note });
+    const moveToTrash = jest.spyOn(notesApi, 'moveToTrash').mockResolvedValue(null);
+    openLoggedIn('/notes/new');
+    await userEvent.type(await screen.findByLabelText('Title'), 'Ideas');
+    await screen.findByText('Saved', {}, { timeout: 2000 });
+
+    await discard();
+
+    expect(await screen.findByLabelText('Search your notes')).toBeInTheDocument();
+    expect(moveToTrash).toHaveBeenCalledWith(7);
+  });
+
+  test('stays on the page when the old text could not be put back', async () => {
+    jest
+      .spyOn(notesApi, 'update')
+      .mockResolvedValueOnce({ note: { ...note, title: 'Shopping!' } })
+      .mockRejectedValue(new Error('down'));
+    openLoggedIn('/notes/7');
+    await userEvent.type(await screen.findByLabelText('Title'), '!');
+    await screen.findByText('Saved', {}, { timeout: 2000 });
+
+    await discard();
+    expect(await screen.findByRole('alert')).toHaveTextContent('down');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Shopping!');
+  });
+});
+
+describe('changes that could not be saved', () => {
+  // Leaves the page like the browser's back button does, without asking
+  const leaveWhileOffline = async () => {
+    jest.spyOn(notesApi, 'update').mockRejectedValue(new Error('down'));
+    openLoggedIn('/notes/7');
+    await userEvent.type(await screen.findByLabelText('Title'), ' today');
+    cleanup();
+    await waitFor(() => expect(readDraft(user.id, 7)).toMatchObject({ title: 'Shopping today' }));
+  };
+
+  test('are offered when the note is opened again, and saved after that', async () => {
+    await leaveWhileOffline();
+    notesApi.update.mockResolvedValue({ note });
+    openLoggedIn('/notes/7');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Shopping today');
+    expect(await screen.findByText('Saved', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(notesApi.update).toHaveBeenLastCalledWith(
+      7,
+      expect.objectContaining({ title: 'Shopping today' })
+    );
+    expect(readDraft(user.id, 7)).toBeNull();
+  });
+
+  test('can be left alone', async () => {
+    await leaveWhileOffline();
+    openLoggedIn('/notes/7');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
+
+    expect(screen.getByLabelText('Title')).toHaveValue('Shopping');
+    expect(readDraft(user.id, 7)).not.toBeNull();
+  });
+
+  test('are not shown to another user', async () => {
+    await leaveWhileOffline();
+    openLoggedIn('/notes/7');
+    cleanup();
+    saveToken('token of Ali');
+    authApi.me.mockResolvedValue({ user: { ...user, id: 2 } });
+    openApp('/notes/7');
+
+    expect(await screen.findByDisplayValue('Shopping')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('survive a login change in another tab', async () => {
+    openLoggedIn('/notes/new');
+    await userEvent.type(await screen.findByLabelText('Title'), 'Secret');
+
+    clearToken();
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: TOKEN_KEY })));
+
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(readDraft(user.id)).toMatchObject({ title: 'Secret' });
   });
 });
 

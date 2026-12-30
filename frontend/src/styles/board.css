@@ -45,8 +45,7 @@
   --width: clamp(130px, 21%, 210px);
   --height: 164px;
 
-  gap: 0.4rem;
-  align-content: start;
+  padding: 0;
   /* Notes glide when they are tidied up, or moved in another window */
   transition:
     top 0.55s var(--bounce),
@@ -71,7 +70,41 @@
   font-size: 0.95rem;
   line-height: 1.4;
   white-space: pre-line;
-  -webkit-line-clamp: 3;
+}
+.sticky-open {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  min-height: var(--height);
+  padding: 1rem;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: inherit;
+}
+.sticky-trash {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.sticky-trash:hover {
+  background: rgb(23 19 31 / 12%);
+}
+.sticky-trash .lucide {
+  width: 18px;
+  height: 18px;
 }
 .sticky-pin {
   position: absolute;
