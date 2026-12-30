@@ -71,12 +71,13 @@ describe('Live updates', () => {
 
     for (const senderId of ['user:1', stranger.id]) {
       const arrived = once(tab, 'todos:changed', { signal: AbortSignal.timeout(1000) });
-      await request(url)
+      const res = await request(url)
         .patch('/api/todos/4')
         .set('Authorization', bearer(1))
         .set('X-Socket-Id', senderId)
         .send({ done: true });
-      await arrived;
+      expect(res.status).to.equal(200);
+      expect(await arrived).to.deep.equal([]); // the event arrived, and it carries no data
     }
   });
 

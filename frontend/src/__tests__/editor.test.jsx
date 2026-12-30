@@ -87,7 +87,7 @@ describe('saving', () => {
     openLoggedIn('/notes/new');
     await userEvent.type(await screen.findByLabelText('Title'), 'Secret');
 
-    saveToken('token of Ali');
+    saveToken('ali.test.token');
 
     expect(
       await screen.findByText('Not saved. Try again', {}, { timeout: 2000 })
@@ -235,11 +235,18 @@ describe('changes that could not be saved', () => {
     expect(readDraft(user.id, 7)).not.toBeNull();
   });
 
+  test('are ignored when the copy in the browser is damaged', async () => {
+    localStorage.setItem(`notes_draft_${user.id}_7`, '{"title":1}');
+    openLoggedIn('/notes/7');
+    expect(await screen.findByDisplayValue('Shopping')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   test('are not shown to another user', async () => {
     await leaveWhileOffline();
     openLoggedIn('/notes/7');
     cleanup();
-    saveToken('token of Ali');
+    saveToken('ali.test.token');
     authApi.me.mockResolvedValue({ user: { ...user, id: 2 } });
     openApp('/notes/7');
 

@@ -40,7 +40,7 @@ export function AuthProvider({ children }) {
         setStatus(isInvalid ? 'ready' : 'error');
       }
     };
-    loadUser();
+    void loadUser(); // handles its own errors
   }, [attempt, logout]);
 
   // Live updates run as long as someone is logged in

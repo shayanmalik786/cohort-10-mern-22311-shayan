@@ -3,7 +3,17 @@ import { getSocketId } from './live';
 export const TOKEN_KEY = 'notes_token';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const saveToken = (token) => localStorage.setItem(TOKEN_KEY, token);
+
+// A login token (JWT) has three parts with dots between them. Store nothing else.
+const TOKEN_FORMAT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
+
+export function saveToken(token) {
+  if (typeof token !== 'string' || !TOKEN_FORMAT.test(token)) {
+    throw new Error('The server sent a login that is not valid. Please try again.');
+  }
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 // One place for every request: adds the token, reads JSON and turns failures into errors

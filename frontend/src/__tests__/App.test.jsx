@@ -55,7 +55,7 @@ describe('authentication', () => {
   });
 
   test('logs in, opens the dashboard and starts live updates', async () => {
-    const login = jest.spyOn(authApi, 'login').mockResolvedValue({ user, token: 'new-token' });
+    const login = jest.spyOn(authApi, 'login').mockResolvedValue({ user, token: 'new.test.token' });
     openApp('/login');
 
     await userEvent.type(screen.getByLabelText('Email'), 'sara@test.com');
@@ -64,8 +64,8 @@ describe('authentication', () => {
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Sara');
     expect(login).toHaveBeenCalledWith({ email: 'sara@test.com', password: 'secret-123' });
-    expect(getToken()).toBe('new-token');
-    expect(io).toHaveBeenLastCalledWith({ auth: { token: 'new-token' } });
+    expect(getToken()).toBe('new.test.token');
+    expect(io).toHaveBeenLastCalledWith({ auth: { token: 'new.test.token' } });
   });
 
   test('can show the password', async () => {
@@ -105,14 +105,14 @@ describe('authentication', () => {
     await storageChanges();
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
 
-    saveToken('token of Ali');
+    saveToken('ali.test.token');
     authApi.me.mockResolvedValue({ user: { ...user, id: 2, name: 'Ali Raza' } });
     await storageChanges();
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Ali');
   });
 
   test('ignores a late answer that belongs to an old login', async () => {
-    saveToken('old');
+    saveToken('old.test.token');
     let answer;
     jest.spyOn(authApi, 'me').mockReturnValue(
       new Promise((resolve) => {
@@ -129,7 +129,7 @@ describe('authentication', () => {
   });
 
   test('forgets a login that is no longer valid', async () => {
-    saveToken('old');
+    saveToken('old.test.token');
     jest.spyOn(authApi, 'me').mockRejectedValue(Object.assign(new Error('x'), { status: 401 }));
     openApp('/notes');
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
@@ -137,14 +137,14 @@ describe('authentication', () => {
   });
 
   test('keeps the login and offers a retry when the server is down', async () => {
-    saveToken('token');
+    saveToken('sara.test.token');
     jest.spyOn(authApi, 'me').mockRejectedValueOnce(new Error('down')).mockResolvedValue({ user });
     openApp('/notes');
 
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Shopping')).toBeInTheDocument();
-    expect(getToken()).toBe('token');
+    expect(getToken()).toBe('sara.test.token');
   });
 });
 

@@ -37,7 +37,7 @@ export function openApp(path = '/') {
 }
 
 export function openLoggedIn(path = '/notes') {
-  saveToken('token');
+  saveToken('sara.test.token');
   jest.spyOn(authApi, 'me').mockResolvedValue({ user });
   openApp(path);
 }

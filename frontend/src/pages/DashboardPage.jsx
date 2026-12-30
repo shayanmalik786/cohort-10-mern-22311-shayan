@@ -109,7 +109,9 @@ export default function DashboardPage() {
 
   const handleTrash = (note) => {
     const undo = () => act(() => notesApi.restore(note.id), { remark: 'Phew. It is back.' });
-    act(() => notesApi.moveToTrash(note.id), { nextToast: { text: 'Moved to trash', undo } });
+    return act(() => notesApi.moveToTrash(note.id), {
+      nextToast: { text: 'Moved to trash', undo },
+    });
   };
 
   const handlePlace = async (id, { x, y }) => {

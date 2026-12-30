@@ -46,7 +46,7 @@ export default function useAutosave(draft, save) {
   // Save what is left when the user leaves with the browser's back button
   useEffect(
     () => () => {
-      flush();
+      void flush(); // nobody is left to wait for it
     },
     [flush]
   );

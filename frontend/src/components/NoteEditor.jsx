@@ -141,12 +141,12 @@ export default function NoteEditor({ note, categories }) {
     else setDialog('leave');
   };
 
-  const handleCancel = () => {
+  const handleCancel = async () => {
     const isChanged = JSON.stringify(draft) !== JSON.stringify(original.current);
     // A new note that was saved automatically has to go as well
     const isCreated = !note.id && noteId.current;
     if (isChanged || isCreated) setDialog('cancel');
-    else saveAndLeave();
+    else await saveAndLeave();
   };
 
   // Changes are saved while typing, so "Cancel" has to undo them on the server too

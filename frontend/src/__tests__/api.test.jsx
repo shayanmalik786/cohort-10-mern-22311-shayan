@@ -17,14 +17,14 @@ describe('api', () => {
   afterEach(clearToken);
 
   test('sends the saved token and encodes the search text', async () => {
-    saveToken('abc');
+    saveToken('sara.test.token');
     fetch.mockResolvedValue(reply(200, { notes: [] }));
 
     await notesApi.list({ search: 'a & b', page: 2 });
 
     const [url, options] = fetch.mock.calls[0];
     expect(url).toBe('/api/notes?search=a+%26+b&page=2&view=all&category=');
-    expect(options.headers.Authorization).toBe('Bearer abc');
+    expect(options.headers.Authorization).toBe('Bearer sara.test.token');
   });
 
   test('names its own window, so the server does not send the change back to it', async () => {
@@ -38,6 +38,12 @@ describe('api', () => {
     const [first, second] = fetch.mock.calls.map(([, options]) => options.headers['X-Socket-Id']);
     expect(first).toBe('this-window');
     expect(second).toBeUndefined();
+  });
+
+  test('stores only a real login token', () => {
+    expect(() => saveToken('<script>')).toThrow('not valid');
+    expect(() => saveToken(undefined)).toThrow('not valid');
+    expect(localStorage).toHaveLength(0);
   });
 
   test('delete works without a response body', async () => {
@@ -54,7 +60,7 @@ describe('api', () => {
   });
 
   test('announces an expired session', async () => {
-    saveToken('old');
+    saveToken('old.test.token');
     const listener = jest.fn();
     window.addEventListener('session-expired', listener);
     fetch.mockResolvedValue(reply(401, { message: 'Invalid or expired token' }));
@@ -66,11 +72,11 @@ describe('api', () => {
   });
 
   test('does not end a newer login when an old request is refused', async () => {
-    saveToken('old');
+    saveToken('old.test.token');
     const listener = jest.fn();
     window.addEventListener('session-expired', listener);
     fetch.mockImplementation(async () => {
-      saveToken('new');
+      saveToken('new.test.token');
       return reply(401, { message: 'Invalid or expired token' });
     });
 
